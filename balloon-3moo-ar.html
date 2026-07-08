@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>เกมลูกโป่งอักษร 3 หมู่ — AR (ป.1)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --pink:#FFB7C5; --pink-d:#F48FB1;
+    --blue:#AEE3F5; --blue-d:#81D4FA;
+    --mint:#B9F0D0; --mint-d:#80DEB0;
+    --cream:#FFF3C9; --lav:#D9CCF5;
+    --ok:#7DDE9B; --bad:#FF9AA2;
+    --ink:#5D4A66; --white:#FFFDF8;
+    --font:'Kanit',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;font-family:var(--font);}
+  html,body{height:100%;overflow:hidden;color:var(--ink);background:#cfe9f5;}
+  body{user-select:none;}
+
+  #cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;
+    transform:scaleX(-1);filter:saturate(.85) brightness(.75);z-index:0;}
+  .veil{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,214,229,.35) 0%,rgba(190,230,250,.22) 50%,rgba(200,240,215,.35) 100%);}
+  #overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:6;}
+  #app{position:relative;z-index:3;height:100%;display:flex;flex-direction:column;}
+
+  /* ---------- HUD ---------- */
+  #hud{display:flex;justify-content:space-between;align-items:center;
+    padding:clamp(10px,2vw,22px) clamp(14px,3vw,34px);gap:10px;}
+  .chip{background:var(--white);border:4px solid var(--pink-d);border-radius:22px;
+    box-shadow:0 6px 0 rgba(93,74,102,.15);padding:.35em .9em;
+    display:flex;align-items:center;gap:.5em;}
+  .chip .ic{font-size:clamp(20px,3.6vw,32px);}
+  .chip .col{display:flex;flex-direction:column;line-height:1.05;}
+  .chip .lab{font-size:clamp(11px,1.9vw,15px);font-weight:500;color:#9b87a6;}
+  .chip .val{font-size:clamp(24px,5.4vw,42px);font-weight:800;color:var(--ink);}
+  #qChip{border-color:var(--blue-d);} #scoreChip{border-color:var(--mint-d);}
+  #scoreChip .val{color:#2E8B57;}
+
+  /* ---------- โจทย์ ---------- */
+  #stage{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;
+    padding-top:clamp(4px,1vh,14px);}
+  .qcard{background:var(--white);border:5px solid var(--lav);border-radius:28px;
+    padding:clamp(8px,1.6vh,18px) clamp(22px,5vw,54px);text-align:center;
+    box-shadow:0 10px 0 rgba(93,74,102,.12);}
+  .qcard .ask{font-size:clamp(15px,2.6vw,22px);font-weight:600;color:#9b87a6;}
+  .qcard .letter{font-size:clamp(56px,12vw,120px);font-weight:800;line-height:1.05;color:var(--ink);}
+  .qcard .name{font-size:clamp(16px,3vw,26px);font-weight:600;color:var(--pink-d);}
+
+  /* ---------- ลูกโป่ง ---------- */
+  #balloons{position:absolute;inset:0;pointer-events:none;}
+  .bl{position:absolute;top:56%;transform:translate(-50%,-50%);
+    width:clamp(150px,30vw,300px);text-align:center;
+    animation:bob 2.6s ease-in-out infinite;}
+  .bl.left{left:24%;} .bl.right{left:76%;animation-delay:1.3s;}
+  @keyframes bob{0%,100%{margin-top:0;}50%{margin-top:-16px;}}
+  .bl svg{width:100%;height:auto;display:block;filter:drop-shadow(0 8px 8px rgba(93,74,102,.2));}
+  .bl .txt{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);
+    width:82%;font-weight:800;color:#fff;line-height:1.1;
+    font-size:clamp(22px,4.6vw,42px);text-shadow:0 2px 0 rgba(0,0,0,.15);}
+  .bl.hot svg{filter:drop-shadow(0 0 18px #fff) drop-shadow(0 8px 8px rgba(93,74,102,.25));}
+  .bl.correct{animation:popOK .5s ease forwards;}
+  @keyframes popOK{40%{transform:translate(-50%,-50%) scale(1.18);}100%{transform:translate(-50%,-50%) scale(0);opacity:0;}}
+  .bl.wrong{animation:shake .45s ease;}
+  @keyframes shake{0%,100%{transform:translate(-50%,-50%);}25%{transform:translate(-54%,-50%);}75%{transform:translate(-46%,-50%);}}
+
+  .float{position:fixed;transform:translate(-50%,-50%);font-weight:800;
+    font-size:clamp(26px,5.6vw,52px);pointer-events:none;z-index:8;
+    animation:rise .9s ease-out forwards;}
+  .float.plus{color:#2E8B57;text-shadow:0 2px 0 #fff;}
+  .float.minus{color:#D84355;text-shadow:0 2px 0 #fff;}
+  @keyframes rise{0%{opacity:0;margin-top:14px;}25%{opacity:1;}100%{opacity:0;margin-top:-52px;}}
+
+  .toast{position:fixed;left:50%;bottom:7vh;transform:translateX(-50%) translateY(16px);z-index:8;
+    opacity:0;pointer-events:none;font-weight:800;font-size:clamp(20px,4vw,36px);
+    padding:.45em 1.4em;border-radius:999px;transition:all .25s ease;color:#fff;
+    box-shadow:0 8px 0 rgba(93,74,102,.15);}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .toast.good{background:var(--ok);} .toast.miss{background:var(--bad);}
+
+  .hint{position:fixed;bottom:2.2vh;left:50%;transform:translateX(-50%);z-index:7;
+    background:var(--white);border:3px solid var(--pink-d);border-radius:999px;
+    padding:.5em 1.3em;font-size:clamp(14px,2.3vw,19px);font-weight:600;color:var(--ink);
+    display:flex;gap:.6em;align-items:center;opacity:0;transition:opacity .3s;pointer-events:none;}
+  .hint.show{opacity:1;}
+  .hint .dot{width:.7em;height:.7em;border-radius:50%;background:var(--bad);
+    box-shadow:0 0 10px var(--bad);animation:pulse 1s infinite;}
+  @keyframes pulse{50%{opacity:.35;}}
+
+  /* ---------- จอเริ่ม/จบ ---------- */
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    padding:4vw;overflow:hidden;}
+  .overlay.hidden{display:none;}
+  #startScreen{background:linear-gradient(180deg,#BDE7FA 0%,#FFE0EB 55%,#CFF3DE 100%);}
+  #endScreen{background:linear-gradient(180deg,rgba(189,231,250,.9),rgba(255,224,235,.92));backdrop-filter:blur(4px);}
+
+  .deco{position:absolute;border-radius:50%;opacity:.6;}
+  .d1{width:26vw;height:26vw;background:#FFD1DE;top:-8vw;left:-8vw;}
+  .d2{width:20vw;height:20vw;background:#C8F2DA;bottom:-6vw;right:-5vw;}
+  .d3{width:12vw;height:12vw;background:#FFF3C9;top:12%;right:10%;}
+
+  .card{position:relative;z-index:2;width:min(92vw,760px);text-align:center;
+    display:flex;flex-direction:column;align-items:center;gap:clamp(12px,2.2vh,24px);}
+  .titlebubble{background:var(--white);border:6px solid var(--pink-d);border-radius:36px;
+    padding:clamp(14px,2.6vh,26px) clamp(26px,6vw,60px);
+    box-shadow:0 12px 0 rgba(93,74,102,.12);}
+  .titlebubble .t1{font-size:clamp(24px,5vw,44px);font-weight:700;color:var(--pink-d);}
+  .titlebubble .t2{font-size:clamp(38px,8.6vw,80px);font-weight:800;line-height:1.05;
+    background:linear-gradient(90deg,#F48FB1,#81D4FA,#80DEB0);
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+  .titlebubble .badge{display:inline-block;margin-top:.4em;background:var(--lav);color:#6A5A8E;
+    font-weight:700;font-size:clamp(13px,2.4vw,20px);padding:.2em 1em;border-radius:999px;}
+
+  .howcard{background:var(--white);border:5px solid var(--blue-d);border-radius:26px;
+    padding:clamp(14px,2.4vh,24px) clamp(18px,4vw,38px);width:100%;max-width:620px;
+    box-shadow:0 10px 0 rgba(93,74,102,.1);}
+  .howcard h2{font-size:clamp(19px,3.6vw,28px);font-weight:800;color:var(--blue-d);margin-bottom:.45em;}
+  .steps{display:flex;flex-direction:column;gap:.5em;text-align:left;}
+  .step{display:flex;align-items:center;gap:.65em;font-size:clamp(15px,2.8vw,22px);font-weight:500;}
+  .step .n{flex:none;width:clamp(32px,5.6vw,44px);height:clamp(32px,5.6vw,44px);border-radius:50%;
+    background:var(--mint);color:#2E8B57;font-weight:800;display:flex;align-items:center;justify-content:center;
+    font-size:clamp(17px,3.2vw,24px);box-shadow:0 3px 0 rgba(93,74,102,.15);}
+  .pills{display:flex;gap:.6em;justify-content:center;flex-wrap:wrap;margin-top:.7em;}
+  .pills b{padding:.22em 1em;border-radius:999px;font-weight:700;font-size:clamp(14px,2.6vw,20px);color:#fff;}
+  .pills .g{background:var(--ok);} .pills .r{background:var(--bad);} .pills .t{background:var(--blue-d);}
+
+  .btn{cursor:pointer;border:none;color:#fff;font-weight:800;font-family:var(--font);
+    font-size:clamp(22px,4.2vw,36px);padding:.55em 1.8em;border-radius:999px;
+    background:linear-gradient(180deg,#FF9FBA,#F06292);
+    box-shadow:0 8px 0 #C2185B,0 12px 22px rgba(93,74,102,.25);
+    transition:transform .08s,box-shadow .08s;display:inline-flex;align-items:center;gap:.4em;}
+  .btn:active{transform:translateY(6px);box-shadow:0 2px 0 #C2185B;}
+  .btn.mint{background:linear-gradient(180deg,#8FE7B4,#4CAF7D);box-shadow:0 8px 0 #2E7D57,0 12px 22px rgba(93,74,102,.25);}
+  .btn.mint:active{box-shadow:0 2px 0 #2E7D57;}
+  .btn.big{animation:bounce 1.6s ease-in-out infinite;}
+  @keyframes bounce{0%,100%{transform:translateY(0);}50%{transform:translateY(-8px);}}
+  .camnote{font-size:clamp(12px,2.1vw,16px);font-weight:500;color:#8a7794;}
+
+  .panel{background:var(--white);border:5px solid var(--mint-d);border-radius:28px;
+    padding:clamp(16px,3vh,30px) clamp(22px,5vw,46px);width:100%;max-width:560px;
+    box-shadow:0 12px 0 rgba(93,74,102,.12);}
+  .panel .verdict{font-size:clamp(24px,4.8vw,38px);font-weight:800;color:var(--pink-d);}
+  .finalbig{font-size:clamp(58px,13vw,120px);font-weight:800;line-height:1;
+    color:#2E8B57;}
+  .finalbig .tot{font-size:.45em;color:#9b87a6;}
+  .stat{font-size:clamp(14px,2.5vw,18px);font-weight:500;color:#8a7794;}
+</style>
+</head>
+<body>
+  <video id="cam" playsinline autoplay muted></video>
+  <div class="veil"></div>
+  <canvas id="overlay"></canvas>
+
+  <div id="app">
+    <div id="hud">
+      <div class="chip" id="qChip"><span class="ic">📚</span>
+        <div class="col"><span class="lab">ข้อ</span><span class="val"><span id="qNow">1</span><span style="font-size:.55em;color:#9b87a6">/30</span></span></div>
+      </div>
+      <div class="chip" id="scoreChip"><span class="ic">⭐</span>
+        <div class="col"><span class="lab">คะแนน</span><span class="val" id="scoreVal">0</span></div>
+      </div>
+    </div>
+
+    <div id="stage">
+      <div class="qcard">
+        <div class="ask">ตัวอักษรนี้อยู่หมู่ใด?</div>
+        <div class="letter" id="qLetter">ก</div>
+        <div class="name" id="qName">ก ไก่</div>
+      </div>
+      <div id="balloons">
+        <div class="bl left" id="blL">
+          <svg viewBox="0 0 200 260"><use href="#balloonShape"/></svg>
+          <div class="txt" id="txtL"></div>
+        </div>
+        <div class="bl right" id="blR">
+          <svg viewBox="0 0 200 260"><use href="#balloonShape"/></svg>
+          <div class="txt" id="txtR"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="hint" id="hint"><span class="dot"></span><span>ยกมือขึ้นให้กล้องเห็นนะ</span></div>
+
+  <!-- จอเริ่ม -->
+  <div class="overlay" id="startScreen">
+    <div class="deco d1"></div><div class="deco d2"></div><div class="deco d3"></div>
+    <div class="card">
+      <div class="titlebubble">
+        <div class="t1">🎈 เกมลูกโป่ง</div>
+        <div class="t2">อักษร 3 หมู่</div>
+        <div class="badge">ชั้น ป.1 · โหมด AR เล่นด้วยมือ · 30 ข้อ</div>
+      </div>
+      <div class="howcard">
+        <h2>วิธีเล่น</h2>
+        <div class="steps">
+          <div class="step"><span class="n">1</span> ดูตัวอักษรตรงกลาง เช่น ก ไก่</div>
+          <div class="step"><span class="n">2</span> ยกมือขึ้น จะมีดาวตามปลายนิ้ว ✨</div>
+          <div class="step"><span class="n">3</span> โยกมือไปแตะลูกโป่งคำตอบ ค้างนิดเดียวให้วงเต็ม</div>
+        </div>
+        <div class="pills">
+          <b class="g">ถูก +10</b>
+          <b class="r">ผิด ไม่หักคะแนน</b>
+          <b class="t">ครบ 30 ข้อจบเกม</b>
+        </div>
+      </div>
+      <button class="btn big" id="startBtn">▶ เริ่มเล่นเลย!</button>
+      <div class="camnote" id="camNote">* ครั้งแรกต้องกดอนุญาตกล้อง และเปิดผ่านลิงก์ https</div>
+    </div>
+  </div>
+
+  <!-- จอจบ -->
+  <div class="overlay hidden" id="endScreen">
+    <div class="card">
+      <div class="panel">
+        <div class="verdict" id="verdict">เก่งมาก! 🎉</div>
+        <div style="font-weight:500;color:#8a7794">ได้คะแนน</div>
+        <div class="finalbig"><span id="finalVal">0</span><span class="tot">/300</span></div>
+        <div class="stat">ตอบถูก <span id="hitVal">0</span> จาก 30 ข้อ</div>
+      </div>
+      <button class="btn mint" id="againBtn">🔄 เล่นอีกครั้ง</button>
+    </div>
+  </div>
+
+  <!-- รูปลูกโป่ง -->
+  <svg width="0" height="0" style="position:absolute"><defs>
+    <g id="balloonShape">
+      <ellipse cx="100" cy="95" rx="86" ry="92" fill="currentColor"/>
+      <ellipse cx="72" cy="62" rx="24" ry="32" fill="#fff" opacity=".35"/>
+      <path d="M100 186 l-12 16 h24 z" fill="currentColor"/>
+      <path d="M100 202 q-14 22 0 44 q14 22 0 40" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" opacity=".7"/>
+    </g>
+  </defs></svg>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/hands.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3/camera_utils.js" crossorigin="anonymous"></script>
+<script>
+/* ============ ข้อมูล 30 ข้อ (ตัวอักษร, ชื่อ, หมู่ที่ถูก, ตัวลวง) ============ */
+const CLASSES={mid:'อักษรกลาง',high:'อักษรสูง',low:'อักษรต่ำ'};
+const QUESTIONS=[
+  ['ก','ก ไก่','mid','high'],   ['ข','ข ไข่','high','mid'],
+  ['ค','ค ควาย','low','high'],  ['ง','ง งู','low','mid'],
+  ['จ','จ จาน','mid','low'],    ['ฉ','ฉ ฉิ่ง','high','low'],
+  ['ช','ช ช้าง','low','high'],  ['ด','ด เด็ก','mid','high'],
+  ['ต','ต เต่า','mid','low'],   ['ถ','ถ ถุง','high','mid'],
+  ['ท','ท ทหาร','low','high'],  ['น','น หนู','low','mid'],
+  ['บ','บ ใบไม้','mid','high'], ['ป','ป ปลา','mid','low'],
+  ['ผ','ผ ผึ้ง','high','low'],  ['ฝ','ฝ ฝา','high','mid'],
+  ['พ','พ พาน','low','high'],   ['ฟ','ฟ ฟัน','low','mid'],
+  ['ม','ม ม้า','low','high'],   ['ย','ย ยักษ์','low','mid'],
+  ['ร','ร เรือ','low','high'],  ['ล','ล ลิง','low','mid'],
+  ['ว','ว แหวน','low','high'],  ['ส','ส เสือ','high','low'],
+  ['ห','ห หีบ','high','mid'],   ['อ','อ อ่าง','mid','low'],
+  ['ฮ','ฮ นกฮูก','low','high'], ['ซ','ซ โซ่','low','high'],
+  ['ศ','ศ ศาลา','high','low'],  ['ธ','ธ ธง','low','mid'],
+];
+const HOLD_MS=1200;        // ค้างมือยืนยัน 1.2 วิ (สั้น เหมาะเด็ก ป.1)
+const POINTS=10;
+/* สีลูกโป่งพาสเทลตามหมู่ ให้เด็กจำสีคู่กับหมู่ได้ */
+const CLASS_COLOR={mid:'#81D4FA',high:'#F48FB1',low:'#80DEB0'};
+
+/* ============ องค์ประกอบ ============ */
+const video=document.getElementById('cam');
+const overlay=document.getElementById('overlay');
+const ctx=overlay.getContext('2d');
+const qNow=document.getElementById('qNow');
+const scoreVal=document.getElementById('scoreVal');
+const qLetter=document.getElementById('qLetter');
+const qName=document.getElementById('qName');
+const blL=document.getElementById('blL'), blR=document.getElementById('blR');
+const txtL=document.getElementById('txtL'), txtR=document.getElementById('txtR');
+const toast=document.getElementById('toast');
+const hint=document.getElementById('hint');
+const startScreen=document.getElementById('startScreen');
+const endScreen=document.getElementById('endScreen');
+
+let idx=0,score=0,hits=0;
+let running=false,locked=false;
+let fingertips=[],handSeen=false;
+let hoverEl=null,holdStart=0,holdProg=0;
+let sideMap={};   // {left:'mid', right:'high'} หมู่ของแต่ละฝั่งในข้อปัจจุบัน
+
+/* ============ เสียงพาสเทลนุ่ม ๆ ============ */
+let ac=null;
+function sfx(t){try{
+  if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();
+  const n=ac.currentTime;
+  if(t==='ok'){[523,659,784].forEach((f,i)=>tone(f,n+i*0.07,0.12,'triangle',.25));}
+  else if(t==='no'){tone(220,n,0.18,'sine',.22);tone(180,n+0.1,0.2,'sine',.18);}
+  else if(t==='tick'){tone(420,n,0.04,'sine',.1);}
+}catch(e){}}
+function tone(f,s,d,type,vol){const o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=f;o.connect(g);g.connect(ac.destination);
+  g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(vol,s+0.01);
+  g.gain.exponentialRampToValueAtTime(.0001,s+d);o.start(s);o.stop(s+d);}
+
+/* ============ canvas ============ */
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,2);
+  overlay.width=innerWidth*dpr;overlay.height=innerHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+addEventListener('resize',resize);resize();
+
+/* ============ แสดงข้อ ============ */
+function shuffle2(a,b){return Math.random()<.5?[a,b]:[b,a];}
+function renderQuestion(){
+  const [letter,name,correct,decoy]=QUESTIONS[idx];
+  qNow.textContent=idx+1;
+  qLetter.textContent=letter;
+  qName.textContent=name;
+  const [leftCls,rightCls]=shuffle2(correct,decoy);
+  sideMap={left:leftCls,right:rightCls};
+  txtL.textContent=CLASSES[leftCls];
+  txtR.textContent=CLASSES[rightCls];
+  blL.style.color=CLASS_COLOR[leftCls];
+  blR.style.color=CLASS_COLOR[rightCls];
+  blL.className='bl left';blR.className='bl right';
+  hoverEl=null;holdStart=0;holdProg=0;locked=false;
+}
+
+/* ============ ตรวจนิ้วทับลูกโป่ง ============ */
+function balloonUnder(x,y){
+  for(const el of [blL,blR]){
+    const r=el.getBoundingClientRect();
+    if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return el;
+  }
+  return null;
+}
+
+/* ============ ลูปตรวจการค้างมือ ============ */
+function tick(){
+  if(!running||locked){return;}
+  hint.classList.toggle('show',!handSeen);
+  if(!handSeen||!fingertips.length){hoverEl=null;holdProg=0;return;}
+  let found=null;
+  for(const f of fingertips){const b=balloonUnder(f.x,f.y);if(b){found=b;break;}}
+  if(hoverEl&&hoverEl!==found)hoverEl.classList.remove('hot');
+  if(found){
+    if(found!==hoverEl){hoverEl=found;holdStart=performance.now();holdProg=0;found.classList.add('hot');sfx('tick');}
+    else{
+      holdProg=Math.min(1,(performance.now()-holdStart)/HOLD_MS);
+      if(holdProg>=1)commit(found);
+    }
+  }else{hoverEl=null;holdProg=0;}
+}
+
+/* ============ ยืนยันคำตอบ ============ */
+function commit(el){
+  locked=true;
+  el.classList.remove('hot');
+  const side=el===blL?'left':'right';
+  const correct=QUESTIONS[idx][2];
+  const r=el.getBoundingClientRect();
+  if(sideMap[side]===correct){
+    score+=POINTS;hits++;scoreVal.textContent=score;
+    el.classList.add('correct');
+    floatText(r.left+r.width/2,r.top+r.height/3,'+10','plus');
+    sfx('ok');showToast('ถูกต้อง! เก่งมาก 🎉','good');
+  }else{
+    el.classList.add('wrong');
+    const other=el===blL?blR:blL;
+    other.classList.add('hot');
+    sfx('no');showToast('คำตอบคือ '+CLASSES[correct],'miss');
+  }
+  hoverEl=null;holdProg=0;
+  setTimeout(()=>{
+    idx++;
+    if(idx>=QUESTIONS.length)endGame();
+    else renderQuestion();
+  },1500);
+}
+function floatText(x,y,txt,cls){const f=document.createElement('div');
+  f.className='float '+cls;f.textContent=txt;f.style.left=x+'px';f.style.top=y+'px';
+  document.body.appendChild(f);setTimeout(()=>f.remove(),900);}
+function showToast(msg,kind){toast.textContent=msg;
+  toast.className='toast show '+(kind==='good'?'good':'miss');
+  setTimeout(()=>toast.classList.remove('show'),1400);}
+
+/* ============ เริ่ม/จบ ============ */
+function startGame(){
+  if(ac&&ac.state==='suspended')ac.resume();
+  idx=0;score=0;hits=0;running=true;locked=false;
+  scoreVal.textContent=0;
+  startScreen.classList.add('hidden');endScreen.classList.add('hidden');
+  renderQuestion();
+}
+function endGame(){
+  running=false;hint.classList.remove('show');
+  document.getElementById('finalVal').textContent=score;
+  document.getElementById('hitVal').textContent=hits;
+  const v=document.getElementById('verdict');
+  const p=hits/QUESTIONS.length;
+  v.textContent=p>=.9?'สุดยอดมาก! 🏆':p>=.6?'เก่งมาก! 🎉':'สู้ ๆ นะ ลองใหม่ได้ 💪';
+  endScreen.classList.remove('hidden');
+}
+document.getElementById('startBtn').addEventListener('click',startGame);
+document.getElementById('againBtn').addEventListener('click',startGame);
+
+/* ============ MediaPipe ============ */
+const hands=new Hands({locateFile:f=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4/${f}`});
+hands.setOptions({maxNumHands:2,modelComplexity:0,minDetectionConfidence:0.6,minTrackingConfidence:0.5});
+hands.onResults(onResults);
+
+function onResults(res){
+  const vw=innerWidth,vh=innerHeight;
+  ctx.clearRect(0,0,vw,vh);
+  fingertips=[];
+  const list=res.multiHandLandmarks||[];
+  handSeen=list.length>0;
+  for(const lm of list){
+    ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=3;ctx.beginPath();
+    [[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[0,17],[5,9],[9,13],[13,17]]
+      .forEach(([a,b])=>{ctx.moveTo((1-lm[a].x)*vw,lm[a].y*vh);ctx.lineTo((1-lm[b].x)*vw,lm[b].y*vh);});
+    ctx.stroke();
+    const tip=lm[8];
+    fingertips.push({x:(1-tip.x)*vw,y:tip.y*vh});
+  }
+  tick();
+  fingertips.forEach(f=>drawStar(f.x,f.y));
+}
+
+/* เคอร์เซอร์ดาวน่ารัก + วงความคืบหน้า */
+function drawStar(x,y){
+  ctx.save();ctx.translate(x,y);
+  ctx.beginPath();ctx.arc(0,0,26,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,255,255,.35)';ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();
+  // ดาว
+  ctx.fillStyle='#FFD54F';ctx.strokeStyle='#F9A825';ctx.lineWidth=2;
+  ctx.beginPath();
+  for(let i=0;i<10;i++){
+    const ang=-Math.PI/2+i*Math.PI/5;
+    const rad=i%2===0?14:6;
+    const px=Math.cos(ang)*rad,py=Math.sin(ang)*rad;
+    i===0?ctx.moveTo(px,py):ctx.lineTo(px,py);
+  }
+  ctx.closePath();ctx.fill();ctx.stroke();
+  if(holdProg>0){
+    ctx.beginPath();
+    ctx.arc(0,0,32,-Math.PI/2,-Math.PI/2+holdProg*Math.PI*2);
+    ctx.strokeStyle='#F06292';ctx.lineWidth=6;ctx.lineCap='round';ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ============ กล้อง ============ */
+const camera=new Camera(video,{onFrame:async()=>{await hands.send({image:video});},width:640,height:480});
+camera.start().catch(err=>{
+  document.getElementById('camNote').textContent='⚠️ เปิดกล้องไม่สำเร็จ — ต้องเปิดผ่าน https และอนุญาตสิทธิ์กล้อง';
+  console.error(err);
+});
+</script>
+</body>
+</html>
